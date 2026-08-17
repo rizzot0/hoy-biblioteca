@@ -115,9 +115,14 @@ h1 {
   text-decoration: underline;
 }
 
-audio {
+.embed {
+  display: block;
   width: 100%;
-  margin-top: 0.9rem;
+  height: 152px;
+  margin-top: 0.95rem;
+  border: 0;
+  border-radius: 12px;
+  background: #201c18;
 }
 
 .setup {

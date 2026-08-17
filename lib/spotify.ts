@@ -9,8 +9,11 @@ export type DailyTrack = {
   artists: string;
   album: string;
   image: string | null;
-  previewUrl: string | null;
+  durationMs: number | null;
+  explicit: boolean;
+  addedAt: string | null;
   spotifyUrl: string;
+  embedUrl: string | null;
   index: number;
   total: number;
 };
@@ -21,7 +24,10 @@ export type DailyAlbum = {
   artists: string;
   image: string | null;
   releaseDate: string | null;
+  totalTracks: number | null;
+  addedAt: string | null;
   spotifyUrl: string;
+  embedUrl: string | null;
   index: number;
   total: number;
 };
@@ -82,10 +88,13 @@ async function spotifyGet<T>(path: string, token: string): Promise<T> {
 type Paging<T> = { total: number; items: T[] };
 
 type SavedTrack = {
+  added_at?: string;
   track: {
-    id: string;
+    id: string | null;
     name: string;
-    preview_url: string | null;
+    duration_ms?: number;
+    explicit?: boolean;
+    is_local?: boolean;
     external_urls: { spotify: string };
     artists: { name: string }[];
     album: { name: string; images: { url: string }[] };
@@ -93,15 +102,22 @@ type SavedTrack = {
 };
 
 type SavedAlbum = {
+  added_at?: string;
   album: {
     id: string;
     name: string;
     release_date: string;
+    total_tracks?: number;
     external_urls: { spotify: string };
     artists: { name: string }[];
     images: { url: string }[];
   } | null;
 };
+
+function embedUrl(kind: "track" | "album", id: string | null | undefined, isLocal?: boolean): string | null {
+  if (!id || isLocal) return null;
+  return `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`;
+}
 
 function artists(list: { name: string }[]): string {
   return list.map((item) => item.name).join(", ");
@@ -130,18 +146,23 @@ export async function getDailyLibrary() {
       : Promise.resolve({ total: 0, items: [] as SavedAlbum[] }),
   ]);
 
-  const rawTrack = trackPage.items[0]?.track;
-  const rawAlbum = albumPage.items[0]?.album;
+  const savedTrack = trackPage.items[0];
+  const savedAlbum = albumPage.items[0];
+  const rawTrack = savedTrack?.track;
+  const rawAlbum = savedAlbum?.album;
 
   const track: DailyTrack | null = rawTrack
     ? {
-        id: rawTrack.id,
+        id: rawTrack.id ?? "",
         name: rawTrack.name,
         artists: artists(rawTrack.artists),
         album: rawTrack.album.name,
         image: cover(rawTrack.album.images),
-        previewUrl: rawTrack.preview_url,
+        durationMs: rawTrack.duration_ms ?? null,
+        explicit: Boolean(rawTrack.explicit),
+        addedAt: savedTrack?.added_at ?? null,
         spotifyUrl: rawTrack.external_urls.spotify,
+        embedUrl: embedUrl("track", rawTrack.id, rawTrack.is_local),
         index: trackIndex + 1,
         total: tracksHead.total,
       }
@@ -154,7 +175,10 @@ export async function getDailyLibrary() {
         artists: artists(rawAlbum.artists),
         image: cover(rawAlbum.images),
         releaseDate: rawAlbum.release_date || null,
+        totalTracks: rawAlbum.total_tracks ?? null,
+        addedAt: savedAlbum?.added_at ?? null,
         spotifyUrl: rawAlbum.external_urls.spotify,
+        embedUrl: embedUrl("album", rawAlbum.id),
         index: albumIndex + 1,
         total: albumsHead.total,
       }
