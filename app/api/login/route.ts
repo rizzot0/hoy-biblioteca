@@ -1,3 +1,4 @@
+import { SPOTIFY_SCOPES } from "@/lib/spotify";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -17,8 +18,9 @@ export async function GET(request: NextRequest) {
     client_id: clientId,
     response_type: "code",
     redirect_uri: redirectUri,
-    scope: "user-library-read",
+    scope: SPOTIFY_SCOPES,
     state: setup,
+    show_dialog: "true",
   });
 
   return NextResponse.redirect(`https://accounts.spotify.com/authorize?${params.toString()}`);
