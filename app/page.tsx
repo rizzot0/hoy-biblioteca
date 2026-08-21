@@ -2,7 +2,6 @@ import { formatDateEs, formatFollowers, formatRelativeTime } from "@/lib/daily";
 import { getDailyLibrary, isConfigured, type PlayableTrack } from "@/lib/spotify";
 import { WalkmanDeck } from "./walkman";
 import { PlaylistDecks } from "./playlist-deck";
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const revalidate = 3600;
@@ -13,46 +12,6 @@ function OpenLink({ href, children }: { href: string; children?: ReactNode }) {
       {children ?? "Abrir en Spotify"}
     </a>
   );
-}
-
-export async function generateMetadata(): Promise<Metadata> {
-  const branded = {
-    title: "Hoy — biblioteca de rizzoto",
-    description:
-      "Cada día, una canción y un álbum de la biblioteca de rizzoto. Visitantes sin login.",
-  };
-
-  if (!isConfigured()) {
-    return branded;
-  }
-
-  try {
-    const daily = await getDailyLibrary();
-    if (!daily.track) {
-      return branded;
-    }
-
-    const artists = daily.track.artists.map((artist) => artist.name).join(", ");
-    const description = `Hoy: ${daily.track.name} — ${artists}. Biblioteca diaria de rizzoto.`;
-    return {
-      title: branded.title,
-      description,
-      openGraph: {
-        title: branded.title,
-        description,
-        siteName: "Hoy",
-        locale: "es_CL",
-        type: "website",
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: branded.title,
-        description,
-      },
-    };
-  } catch {
-    return branded;
-  }
 }
 
 export default async function HomePage() {
