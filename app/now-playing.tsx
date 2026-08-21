@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { NowPlaying } from "@/lib/spotify";
 
-export function NowPlayingCard() {
+export function useNowPlaying() {
   const [state, setState] = useState<NowPlaying | null>(null);
 
   useEffect(() => {
@@ -27,54 +27,75 @@ export function NowPlayingCard() {
     };
   }, []);
 
-  if (!state) {
-    return (
-      <article className="card now">
-        <div className="card-body">
-          <p className="kind">Ahora</p>
-          <p className="meta">Mirando si hay algo sonando…</p>
-        </div>
-      </article>
-    );
+  return state;
+}
+
+function Eq() {
+  return (
+    <span className="eq" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+export function LcdPanel({ state }: { state: NowPlaying | null }) {
+  let headline = "BUSCANDO SEÑAL";
+  let title = "esperá un segundo";
+  let detail = "lo que rizzoto está escuchando";
+  let live = false;
+  let cover: string | null = null;
+  let href: string | null = null;
+
+  if (state?.needsReauth) {
+    headline = "SIN SEÑAL";
+    title = "hay que reconectar Spotify";
+    detail = "now playing pide permisos de nuevo";
+  } else if (state) {
+    const track = state.track;
+    live = state.playing;
+    cover = track?.image ?? null;
+    href = track?.spotifyUrl ?? null;
+    if (state.playing) headline = "SONANDO AHORA";
+    else if (state.paused) headline = "EN PAUSA";
+    else headline = "NADA SONANDO";
+    title = track?.name ?? "silencio en el walkman";
+    detail = track
+      ? [track.artists.map((artist) => artist.name).join(", "), track.album.name].filter(Boolean).join(" · ")
+      : "cuando rizzoto ponga play, aparece acá";
   }
 
-  if (state.needsReauth) {
-    return (
-      <article className="card now">
-        <div className="card-body">
-          <p className="kind">Ahora</p>
-          <h2>Hay que reconectar Spotify</h2>
-          <p className="meta">
-            Now playing y el historial piden permisos nuevos. Volvé a abrir{" "}
-            <code>/api/login?key=SETUP_SECRET</code> y actualizá el refresh token.
-          </p>
-        </div>
-      </article>
-    );
-  }
-
-  const track = state.track;
-  const status = state.playing ? "Sonando ahora" : state.paused ? "En pausa" : "Nada en reproducción";
+  const body = (
+    <>
+      {cover ? <img className="lcd-cover" src={cover} alt="" /> : <span className="lcd-cover empty" />}
+      <div className="lcd-copy">
+        <p className="lcd-status">
+          <span className={`lcd-dot${live ? " on" : ""}`} />
+          {headline}
+          {live ? <Eq /> : null}
+        </p>
+        <p className="lcd-title">{title}</p>
+        <p className="lcd-artist">{detail}</p>
+      </div>
+    </>
+  );
 
   return (
-    <article className="card now">
-      {track?.image ? <img src={track.image} alt="" /> : <div className="now-empty" />}
-      <div className="card-body">
-        <p className="kind">{status}</p>
-        <h2>{track?.name ?? "Silencio"}</h2>
-        {track ? (
-          <p className="meta">
-            {track.artists.map((artist) => artist.name).join(", ")}
-            {track.album.name ? ` · ${track.album.name}` : ""}
-            {" · "}
-            <a href={track.spotifyUrl} target="_blank" rel="noopener noreferrer">
-              Abrir en Spotify
-            </a>
-          </p>
-        ) : (
-          <p className="meta">Cuando rizzoto ponga play, acá se ve el tema.</p>
-        )}
-      </div>
-    </article>
+    <div className="walkman now-unit">
+      <p className="walkman-plate">
+        <span>Ahora</span>
+        <span>en vivo</span>
+      </p>
+      {href ? (
+        <a className={`lcd lcd-now${live ? " live" : ""}`} href={href} target="_blank" rel="noopener noreferrer" aria-live="polite">
+          {body}
+        </a>
+      ) : (
+        <div className="lcd lcd-now" aria-live="polite">
+          {body}
+        </div>
+      )}
+    </div>
   );
 }

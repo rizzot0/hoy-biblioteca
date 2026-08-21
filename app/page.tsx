@@ -1,7 +1,7 @@
-import { albumTypeLabel, formatDateEs, formatDuration, formatFollowers, formatRelativeTime, formatSavedAt } from "@/lib/daily";
-import { getDailyLibrary, isConfigured, type NamedLink, type PlayableTrack } from "@/lib/spotify";
-import { NowPlayingCard } from "./now-playing";
-import { SpotifyEmbed } from "./spotify-embed";
+import { formatDateEs, formatFollowers, formatRelativeTime } from "@/lib/daily";
+import { getDailyLibrary, isConfigured, type PlayableTrack } from "@/lib/spotify";
+import { WalkmanDeck } from "./walkman";
+import { PlaylistDecks } from "./playlist-deck";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -15,71 +15,43 @@ function OpenLink({ href, children }: { href: string; children?: ReactNode }) {
   );
 }
 
-function TrackRow({
-  track,
-  extra,
-  rank,
-}: {
-  track: PlayableTrack;
-  extra?: string;
-  rank?: number;
-}) {
-  return (
-    <li className="track-row">
-      {rank != null ? <span className="rank">{rank}</span> : null}
-      {track.image ? <img src={track.image} alt="" /> : <span className="thumb-empty" />}
-      <span>
-        <OpenLink href={track.spotifyUrl}>{track.name}</OpenLink>
-        {track.artists.length ? (
-          <span className="meta">
-            {" "}
-            {track.artists.map((artist) => artist.name).join(", ")}
-          </span>
-        ) : null}
-      </span>
-      {extra ? <span className="when">{extra}</span> : null}
-    </li>
-  );
-}
-
-function ArtistLinks({ artists }: { artists: NamedLink[] }) {
-  if (!artists.length) return null;
-  return (
-    <p className="meta">
-      {artists.map((artist, index) => (
-        <span key={artist.id}>
-          {index > 0 ? ", " : null}
-          <OpenLink href={artist.url}>{artist.name}</OpenLink>
-        </span>
-      ))}
-    </p>
-  );
-}
-
 export async function generateMetadata(): Promise<Metadata> {
+  const branded = {
+    title: "Hoy — biblioteca de rizzoto",
+    description:
+      "Cada día, una canción y un álbum de la biblioteca de rizzoto. Visitantes sin login.",
+  };
+
   if (!isConfigured()) {
-    return { title: "Hoy — biblioteca de rizzoto" };
+    return branded;
   }
 
   try {
     const daily = await getDailyLibrary();
     if (!daily.track) {
-      return { title: "Hoy — biblioteca de rizzoto" };
+      return branded;
     }
 
     const artists = daily.track.artists.map((artist) => artist.name).join(", ");
-    const description = `${artists}. Canción del día y un álbum guardado de la biblioteca de rizzoto.`;
+    const description = `Hoy: ${daily.track.name} — ${artists}. Biblioteca diaria de rizzoto.`;
     return {
-      title: `${daily.track.name} — Hoy`,
+      title: branded.title,
       description,
       openGraph: {
-        title: `${daily.track.name} — Hoy`,
+        title: branded.title,
         description,
-        images: daily.track.image ? [{ url: daily.track.image }] : undefined,
+        siteName: "Hoy",
+        locale: "es_CL",
+        type: "website",
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: branded.title,
+        description,
       },
     };
   } catch {
-    return { title: "Hoy — biblioteca de rizzoto" };
+    return branded;
   }
 }
 
@@ -125,11 +97,8 @@ export default async function HomePage() {
     error = err instanceof Error ? err.message : "No se pudo leer la biblioteca";
   }
 
-  const trackSaved = formatSavedAt(track?.addedAt);
-  const albumSaved = formatSavedAt(album?.addedAt);
-  const duration = formatDuration(track?.durationMs);
-  const albumKind = albumTypeLabel(album?.albumType);
   const profileFollowers = formatFollowers(profile?.followers);
+
   return (
     <main className="page">
       <header className="brand">
@@ -139,132 +108,35 @@ export default async function HomePage() {
           </a>
         ) : null}
         <div>
-          <p className="kicker">Biblioteca de rizzoto</p>
+          <p className="kicker">{dateLabel}</p>
           <h1>Hoy</h1>
         </div>
       </header>
-      <p className="lede">
-        {dateLabel}. Liked Songs, un álbum y lo que rizzoto está escuchando. Lo mismo para
-        cualquiera que entre durante el día, salvo el now playing, que es en vivo.
-      </p>
-      {profile ? (
-        <p className="meta">
-          <OpenLink href={profile.url}>Perfil en Spotify</OpenLink>
-          {profileFollowers ? ` · ${profileFollowers} seguidores` : ""}
-        </p>
-      ) : null}
+      <p className="lede">Walkman de la biblioteca de rizzoto. La cinta cambia a medianoche, Chile.</p>
 
       {error ? <p className="setup">{error}</p> : null}
 
-      <NowPlayingCard />
+      <WalkmanDeck track={track} album={album} />
 
-      <section className="grid">
-        <article className="card">
-          {track?.image ? <img className="cover" src={track.image} alt={`Portada de ${track.name}`} /> : <div className="empty">Sin canción</div>}
-          <div className="card-body">
-            <p className="kind">Canción del día</p>
-            <h2>{track?.name ?? "—"}</h2>
-            {track ? <ArtistLinks artists={track.artists} /> : null}
-            {track ? (
-              <p className="meta">
-                {track.album.url ? <OpenLink href={track.album.url}>{track.album.name}</OpenLink> : track.album.name}
-                {duration ? ` · ${duration}` : ""}
-                {track.explicit ? " · explícita" : ""}
-                {" · "}
-                {track.index}/{track.total}
-                {" · "}
-                <OpenLink href={track.spotifyUrl} />
-              </p>
-            ) : null}
-            {trackSaved ? <p className="meta">Guardada el {trackSaved}</p> : null}
-            {track?.uri ? <SpotifyEmbed uri={track.uri} title={`Escuchar ${track.name} en Spotify`} height={152} /> : null}
-          </div>
-        </article>
+      <PlaylistDecks
+        top={top}
+        recent={recent.map((item) => ({
+          track: item.track,
+          when: formatRelativeTime(item.playedAt),
+          playedAt: item.playedAt,
+        }))}
+        needsReauth={needsReauth}
+      />
 
-        <article className="card">
-          {album?.image ? <img className="cover" src={album.image} alt={`Portada de ${album.name}`} /> : <div className="empty">Sin álbum</div>}
-          <div className="card-body">
-            <p className="kind">Álbum del día</p>
-            <h2>{album?.name ?? "—"}</h2>
-            {album ? <ArtistLinks artists={album.artists} /> : null}
-            {album ? (
-              <p className="meta">
-                {[
-                  albumKind,
-                  album.releaseDate,
-                  album.totalTracks ? `${album.totalTracks} temas` : null,
-                  `${album.index}/${album.total}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                {" · "}
-                <OpenLink href={album.spotifyUrl} />
-              </p>
-            ) : null}
-            {albumSaved ? <p className="meta">Guardado el {albumSaved}</p> : null}
-            {album?.copyright ? <p className="meta copyright">{album.copyright}</p> : null}
-            {album?.uri ? (
-              <SpotifyEmbed uri={album.uri} title={`Escuchar ${album.name} en Spotify`} height={352} />
-            ) : null}
-          </div>
-        </article>
-      </section>
-
-      <section className="grid">
-        <article className="card">
-          <div className="card-body">
-            <p className="kind">Más escuchadas</p>
-            <h2>Últimas semanas</h2>
-            <p className="meta">Lo que más sonó en Spotify estas ~4 semanas.</p>
-            {top.length ? (
-              <ol className="track-list">
-                {top.map((item, index) => (
-                  <TrackRow key={item.id} track={item} rank={index + 1} />
-                ))}
-              </ol>
-            ) : (
-              <p className="meta">
-                {needsReauth
-                  ? "Volvé a autorizar la app para leer el top."
-                  : "Todavía no hay un ranking de estas semanas."}
-              </p>
-            )}
-            {top[0]?.uri ? <SpotifyEmbed uri={top[0].uri} title={`Escuchar ${top[0].name} en Spotify`} height={152} /> : null}
-          </div>
-        </article>
-
-        <article className="card">
-          <div className="card-body">
-            <p className="kind">Últimas escuchadas</p>
-            <h2>Recién</h2>
-            <p className="meta">Las canciones más recientes en el historial de reproducción.</p>
-            {recent.length ? (
-              <ol className="track-list">
-                {recent.map((item) => (
-                  <TrackRow
-                    key={`${item.track.id}-${item.playedAt}`}
-                    track={item.track}
-                    extra={formatRelativeTime(item.playedAt) ?? undefined}
-                  />
-                ))}
-              </ol>
-            ) : (
-              <p className="meta">
-                {needsReauth
-                  ? "Volvé a autorizar la app para leer el historial."
-                  : "No hay escuchas recientes para mostrar."}
-              </p>
-            )}
-            {recent[0]?.track.uri ? (
-              <SpotifyEmbed
-                uri={recent[0].track.uri}
-                title={`Escuchar ${recent[0].track.name} en Spotify`}
-                height={152}
-              />
-            ) : null}
-          </div>
-        </article>
-      </section>
+      <footer className="colophon">
+        {profile ? (
+          <p>
+            <OpenLink href={profile.url}>Perfil en Spotify</OpenLink>
+            {profileFollowers ? ` · ${profileFollowers} seguidores` : ""}
+          </p>
+        ) : null}
+        <p>America/Santiago · visitantes sin login.</p>
+      </footer>
     </main>
   );
 }

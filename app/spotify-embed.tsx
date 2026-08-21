@@ -9,7 +9,7 @@ type EmbedController = {
 type IFrameAPI = {
   createController: (
     element: HTMLElement,
-    options: { uri: string; width: number | string; height: number },
+    options: { uri: string; width: number | string; height: number; theme?: string },
     callback: (controller: EmbedController) => void,
   ) => void;
 };
@@ -67,7 +67,7 @@ export function SpotifyEmbed({
 
     loadIFrameAPI().then((api) => {
       if (cancelled) return;
-      api.createController(target, { uri, width: "100%", height }, (embed) => {
+      api.createController(target, { uri, width: "100%", height, theme: "dark" }, (embed) => {
         if (cancelled) {
           embed.destroy();
           return;
