@@ -119,7 +119,6 @@ h1 {
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     inset 0 -10px 22px rgba(0, 0, 0, 0.45),
     0 18px 36px rgba(0, 0, 0, 0.35);
-  overflow: hidden;
 }
 
 .walkman::before {
@@ -339,8 +338,162 @@ a.lcd:hover .lcd-title {
   font-weight: 500;
 }
 
-.walkman-copy .embed {
-  margin-top: 0.75rem;
+.artist-note {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(232, 195, 154, 0.18);
+}
+
+.artist-note .kind {
+  margin-bottom: 0.25rem;
+}
+
+.artist-name {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.artist-bio {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: 0.95rem;
+}
+
+.jcard {
+  margin-top: 0.9rem;
+  padding: 0.75rem 0.8rem 0.7rem;
+  border-radius: 3px 14px 14px 6px;
+  background: var(--label);
+  color: var(--label-ink);
+  box-shadow:
+    inset 6px 0 0 #d7c4a4,
+    inset 0 0 0 1px rgba(90, 70, 40, 0.22);
+}
+
+.jcard-label {
+  margin: 0 0 0.45rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7a6550;
+}
+
+.jcard-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.jcard-tracks li {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  gap: 0.45rem;
+  align-items: baseline;
+  padding: 0.12rem 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.jcard-num {
+  font-family: var(--font-lcd), ui-monospace, monospace;
+  font-size: 0.95rem;
+  color: #7a6550;
+}
+
+.jcard-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jcard-dur {
+  font-variant-numeric: tabular-nums;
+  color: #7a6550;
+  font-size: 0.75rem;
+}
+
+.jcard-more,
+.jcard-copy {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: #7a6550;
+}
+
+.archive {
+  margin-top: 1.4rem;
+}
+
+.archive-rack {
+  display: flex;
+  gap: 0.7rem;
+  overflow-x: auto;
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0.15rem 0 0.4rem;
+  scrollbar-color: #4a4338 transparent;
+}
+
+.archive-card {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 0.55rem;
+  row-gap: 0.15rem;
+  min-width: 210px;
+  padding: 0.55rem 0.65rem 0.6rem;
+  border-radius: 12px;
+  background: var(--kraft);
+  color: var(--ink);
+  text-decoration: none;
+  border: 1px solid #4a4338;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.archive-card.current {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.archive-date {
+  grid-column: 1 / -1;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.archive-card img,
+.archive-empty {
+  width: 42px;
+  height: 42px;
+  border-radius: 3px;
+  object-fit: cover;
+  background: #201c18;
+}
+
+.archive-copy {
+  min-width: 0;
+}
+
+.archive-title {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.archive-card .meta {
+  margin: 0.1rem 0 0;
+  display: block;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .walkman-copy a,

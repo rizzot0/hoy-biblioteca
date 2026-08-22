@@ -16,22 +16,19 @@ const tapeFont = Permanent_Marker({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rizzodailyrecommendation.vercel.app"),
-  title: "Hoy — biblioteca de rizzoto",
-  description:
-    "Cada día, una canción y un álbum de la biblioteca de rizzoto. Visitantes sin login.",
+  title: "rizzoto daily",
+  description: "Recomienda una canción y un álbum de mi biblioteca al día.",
   openGraph: {
     type: "website",
     locale: "es_CL",
-    siteName: "Hoy",
-    title: "Hoy — biblioteca de rizzoto",
-    description:
-      "Cada día, una canción y un álbum de la biblioteca de rizzoto. Visitantes sin login.",
+    siteName: "rizzoto daily",
+    title: "rizzoto daily",
+    description: "Recomienda una canción y un álbum de mi biblioteca al día.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Hoy — biblioteca de rizzoto",
-    description:
-      "Cada día, una canción y un álbum de la biblioteca de rizzoto. Visitantes sin login.",
+    title: "rizzoto daily",
+    description: "Recomienda una canción y un álbum de mi biblioteca al día.",
   },
 };
 

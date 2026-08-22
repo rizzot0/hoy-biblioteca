@@ -7,6 +7,24 @@ export function todayKey(timeZone = "America/Santiago"): string {
   }).format(new Date());
 }
 
+export function isDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export function addDaysKey(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function dateFromKey(dateKey: string): Date {
+  return new Date(`${dateKey}T15:00:00.000Z`);
+}
+
 export function formatDateEs(timeZone = "America/Santiago"): string {
   return new Intl.DateTimeFormat("es-CL", {
     timeZone,
@@ -15,6 +33,24 @@ export function formatDateEs(timeZone = "America/Santiago"): string {
     month: "long",
     year: "numeric",
   }).format(new Date());
+}
+
+export function formatDateKeyEs(dateKey: string, timeZone = "America/Santiago"): string {
+  return new Intl.DateTimeFormat("es-CL", {
+    timeZone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(dateFromKey(dateKey));
+}
+
+export function formatDayShort(dateKey: string, timeZone = "America/Santiago"): string {
+  return new Intl.DateTimeFormat("es-CL", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+  }).format(dateFromKey(dateKey));
 }
 
 export function dailyIndex(seed: string, length: number): number {

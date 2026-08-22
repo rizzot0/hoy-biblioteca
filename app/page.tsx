@@ -1,21 +1,17 @@
-import { formatDateEs, formatFollowers, formatRelativeTime } from "@/lib/daily";
+import { formatDateEs, formatDateKeyEs, formatDayShort, formatRelativeTime } from "@/lib/daily";
 import { getDailyLibrary, isConfigured, type PlayableTrack } from "@/lib/spotify";
+import { ArchiveRack } from "./archive-rack";
 import { WalkmanDeck } from "./walkman";
 import { PlaylistDecks } from "./playlist-deck";
-import type { ReactNode } from "react";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
-function OpenLink({ href, children }: { href: string; children?: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children ?? "Abrir en Spotify"}
-    </a>
-  );
-}
-
-export default async function HomePage() {
-  const dateLabel = formatDateEs();
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ dia?: string }>;
+}) {
+  const params = await searchParams;
 
   if (!isConfigured()) {
     return (
@@ -43,20 +39,29 @@ export default async function HomePage() {
   let top: PlayableTrack[] = [];
   let needsReauth = false;
   let error: string | null = null;
+  let date = "";
+  let today = "";
+  let isToday = true;
+  let archive: Awaited<ReturnType<typeof getDailyLibrary>>["archive"] = [];
 
   try {
-    const daily = await getDailyLibrary();
+    const daily = await getDailyLibrary(params.dia);
     track = daily.track;
     album = daily.album;
     profile = daily.profile;
     recent = daily.recent;
     top = daily.top;
     needsReauth = daily.needsReauth;
+    date = daily.date;
+    today = daily.today;
+    isToday = daily.isToday;
+    archive = daily.archive;
   } catch (err) {
     error = err instanceof Error ? err.message : "No se pudo leer la biblioteca";
   }
 
-  const profileFollowers = formatFollowers(profile?.followers);
+  const dateLabel = date ? formatDateKeyEs(date) : formatDateEs();
+  const short = date ? formatDayShort(date) : "";
 
   return (
     <main className="page">
@@ -68,14 +73,29 @@ export default async function HomePage() {
         ) : null}
         <div>
           <p className="kicker">{dateLabel}</p>
-          <h1>Hoy</h1>
+          <h1>{isToday ? "Hoy" : "Archivo"}</h1>
         </div>
       </header>
-      <p className="lede">Walkman de la biblioteca de rizzoto. La cinta cambia a medianoche, Chile.</p>
+      <p className="lede">
+        {isToday
+          ? "Recomienda una canción y un álbum de mi biblioteca al día."
+          : `Cinta guardada del ${dateLabel}.`}
+      </p>
 
       {error ? <p className="setup">{error}</p> : null}
 
-      <WalkmanDeck track={track} album={album} />
+      {!error && !isToday && !track && !album ? (
+        <p className="setup">No hay cinta guardada para este día. El archivo empieza desde que esta versión quedó al aire.</p>
+      ) : null}
+
+      <WalkmanDeck
+        track={track}
+        album={album}
+        songKind={isToday ? "Canción del día" : `Canción del ${short}`}
+        albumKind={isToday ? "Álbum del día" : `Álbum del ${short}`}
+      />
+
+      <ArchiveRack days={archive} active={date || today} today={today} />
 
       <PlaylistDecks
         top={top}
@@ -86,16 +106,6 @@ export default async function HomePage() {
         }))}
         needsReauth={needsReauth}
       />
-
-      <footer className="colophon">
-        {profile ? (
-          <p>
-            <OpenLink href={profile.url}>Perfil en Spotify</OpenLink>
-            {profileFollowers ? ` · ${profileFollowers} seguidores` : ""}
-          </p>
-        ) : null}
-        <p>America/Santiago · visitantes sin login.</p>
-      </footer>
     </main>
   );
 }

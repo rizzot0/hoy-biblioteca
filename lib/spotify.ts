@@ -1,4 +1,5 @@
 import { dailyIndex, todayKey } from "./daily";
+import { readArchive, recentDays, resolveDate, saveDay, type DaySnap } from "./archive";
 
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const API = "https://api.spotify.com/v1";
@@ -16,6 +17,15 @@ export type NamedLink = {
   url: string;
 };
 
+export type ArtistContext = {
+  id: string;
+  name: string;
+  url: string;
+  genres: string[];
+  followers: number | null;
+  bio: string | null;
+};
+
 export type DailyTrack = {
   id: string;
   uri: string | null;
@@ -29,6 +39,13 @@ export type DailyTrack = {
   spotifyUrl: string;
   index: number;
   total: number;
+  artist: ArtistContext | null;
+};
+
+export type AlbumTrack = {
+  number: number;
+  name: string;
+  durationMs: number | null;
 };
 
 export type DailyAlbum = {
@@ -41,10 +58,12 @@ export type DailyAlbum = {
   albumType: string | null;
   copyright: string | null;
   totalTracks: number | null;
+  tracks: AlbumTrack[];
   addedAt: string | null;
   spotifyUrl: string;
   index: number;
   total: number;
+  artist: ArtistContext | null;
 };
 
 export type PlayableTrack = {
@@ -186,9 +205,22 @@ type SavedAlbum = {
 };
 
 type AlbumFull = {
+  id?: string;
+  name?: string;
   album_type?: string;
+  release_date?: string;
   copyrights?: { text?: string }[];
   total_tracks?: number;
+  images?: { url: string }[];
+  external_urls?: { spotify?: string };
+  artists?: ApiArtist[];
+  tracks?: {
+    items?: {
+      name?: string;
+      track_number?: number;
+      duration_ms?: number;
+    }[];
+  };
 };
 
 type Me = {
@@ -214,6 +246,137 @@ function cover(images: { url: string }[] | undefined): string | null {
 function uriFor(kind: "track" | "album", id: string | null | undefined, isLocal?: boolean): string | null {
   if (!id || isLocal) return null;
   return `spotify:${kind}:${id}`;
+}
+
+function albumTracks(raw: AlbumFull | null | undefined): AlbumTrack[] {
+  const items = raw?.tracks?.items ?? [];
+  const tracks: AlbumTrack[] = [];
+  for (const item of items) {
+    if (!item?.name) continue;
+    tracks.push({
+      number: item.track_number ?? tracks.length + 1,
+      name: item.name,
+      durationMs: item.duration_ms ?? null,
+    });
+    if (tracks.length >= 20) break;
+  }
+  return tracks;
+}
+
+function toDaySnap(date: string, track: DailyTrack | null, album: DailyAlbum | null): DaySnap {
+  return {
+    date,
+    track: track
+      ? {
+          id: track.id,
+          name: track.name,
+          artists: track.artists,
+          album: track.album,
+          image: track.image,
+          durationMs: track.durationMs,
+          addedAt: track.addedAt,
+          spotifyUrl: track.spotifyUrl,
+        }
+      : null,
+    album: album
+      ? {
+          id: album.id,
+          name: album.name,
+          artists: album.artists,
+          image: album.image,
+          releaseDate: album.releaseDate,
+          addedAt: album.addedAt,
+          spotifyUrl: album.spotifyUrl,
+        }
+      : null,
+  };
+}
+
+function clipBio(text: string, max = 340): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const slice = clean.slice(0, max);
+  const period = slice.lastIndexOf(". ");
+  if (period > 140) return slice.slice(0, period + 1);
+  return `${slice.replace(/\s+\S*$/, "")}…`;
+}
+
+function normalizeArtistName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function artistNamesMatch(artist: string, title: string): boolean {
+  const left = normalizeArtistName(artist);
+  const right = normalizeArtistName(title);
+  if (!left || !right) return false;
+  return left === right || left.includes(right) || right.includes(left);
+}
+
+const WIKI_HEADERS = {
+  "User-Agent": "rizzoto-daily/1.0 (https://github.com/rizzot0/hoy-biblioteca; biblioteca diaria)",
+  Accept: "application/json",
+};
+
+async function wikiJson<T>(url: string): Promise<T | null> {
+  const response = await fetch(url, {
+    headers: WIKI_HEADERS,
+    next: { revalidate: 86400 },
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!response.ok) return null;
+  return (await response.json()) as T;
+}
+
+async function fetchWikipediaBio(name: string): Promise<string | null> {
+  try {
+    for (const lang of ["es", "en"] as const) {
+      const search = await wikiJson<{ pages?: { key?: string; title?: string }[] }>(
+        `https://${lang}.wikipedia.org/w/rest.php/v1/search/page?q=${encodeURIComponent(name)}&limit=5`,
+      );
+      const match = (search?.pages ?? []).find((page) => artistNamesMatch(name, page.title || page.key || ""));
+      const title = match?.key || match?.title;
+      if (!title) continue;
+
+      const summary = await wikiJson<{ type?: string; extract?: string }>(
+        `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replaceAll("_", " "))}`,
+      );
+      if (!summary || summary.type === "disambiguation") continue;
+      const extract = summary.extract?.trim();
+      if (extract && extract.length > 50) return clipBio(extract);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+type SpotifyArtistFull = {
+  id: string;
+  name: string;
+  genres?: string[];
+  followers?: { total?: number };
+  external_urls?: { spotify?: string };
+};
+
+async function fetchArtistContext(token: string, artist: NamedLink): Promise<ArtistContext> {
+  const [spotify, bio] = await Promise.all([
+    spotifyGet<SpotifyArtistFull>(`/artists/${artist.id}`, token).catch(() => null),
+    fetchWikipediaBio(artist.name),
+  ]);
+
+  return {
+    id: artist.id,
+    name: artist.name,
+    url: spotify?.external_urls?.spotify || artist.url,
+    genres: (spotify?.genres ?? []).slice(0, 4),
+    followers: spotify?.followers?.total ?? null,
+    bio,
+  };
 }
 
 type CatalogTrack = {
@@ -313,10 +476,127 @@ export async function getNowPlaying(): Promise<NowPlaying> {
   };
 }
 
-export async function getDailyLibrary() {
-  const date = todayKey();
-  const token = await getAccessToken();
+async function fetchArtistPair(
+  token: string,
+  trackArtists: NamedLink[],
+  albumArtists: NamedLink[],
+) {
+  const primaryTrackArtist = trackArtists[0] ?? null;
+  const primaryAlbumArtist = albumArtists[0] ?? null;
+  const sameHeadliner = Boolean(
+    primaryTrackArtist && primaryAlbumArtist && primaryTrackArtist.id === primaryAlbumArtist.id,
+  );
+  const [trackArtist, albumArtistOnly] = await Promise.all([
+    primaryTrackArtist ? fetchArtistContext(token, primaryTrackArtist) : Promise.resolve(null),
+    primaryAlbumArtist && !sameHeadliner
+      ? fetchArtistContext(token, primaryAlbumArtist)
+      : Promise.resolve(null),
+  ]);
+  return {
+    trackArtist,
+    albumArtist: sameHeadliner ? trackArtist : albumArtistOnly,
+  };
+}
 
+function fallbackTrack(snap: NonNullable<DaySnap["track"]>): DailyTrack {
+  return {
+    id: snap.id,
+    uri: uriFor("track", snap.id),
+    name: snap.name,
+    artists: snap.artists,
+    album: snap.album,
+    image: snap.image,
+    durationMs: snap.durationMs,
+    explicit: false,
+    addedAt: snap.addedAt,
+    spotifyUrl: snap.spotifyUrl,
+    index: 0,
+    total: 0,
+    artist: null,
+  };
+}
+
+function fallbackAlbum(snap: NonNullable<DaySnap["album"]>): DailyAlbum {
+  return {
+    id: snap.id,
+    uri: uriFor("album", snap.id),
+    name: snap.name,
+    artists: snap.artists,
+    image: snap.image,
+    releaseDate: snap.releaseDate,
+    albumType: null,
+    copyright: null,
+    totalTracks: null,
+    tracks: [],
+    addedAt: snap.addedAt,
+    spotifyUrl: snap.spotifyUrl,
+    index: 0,
+    total: 0,
+    artist: null,
+  };
+}
+
+async function hydrateDay(token: string, snap: DaySnap): Promise<{ track: DailyTrack | null; album: DailyAlbum | null }> {
+  const [rawTrack, rawAlbum] = await Promise.all([
+    snap.track?.id
+      ? spotifyGet<CatalogTrack>(`/tracks/${snap.track.id}`, token).catch(() => null)
+      : Promise.resolve(null),
+    snap.album?.id
+      ? spotifyGet<AlbumFull>(`/albums/${snap.album.id}`, token).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const trackArtists = (rawTrack?.artists ?? []).map(namedLink).filter((item): item is NamedLink => Boolean(item));
+  const albumArtists = (rawAlbum?.artists ?? []).map(namedLink).filter((item): item is NamedLink => Boolean(item));
+  const resolvedTrackArtists = trackArtists.length ? trackArtists : (snap.track?.artists ?? []);
+  const resolvedAlbumArtists = albumArtists.length ? albumArtists : (snap.album?.artists ?? []);
+
+  const { trackArtist, albumArtist } = await fetchArtistPair(token, resolvedTrackArtists, resolvedAlbumArtists);
+
+  const playable = toPlayableTrack(rawTrack);
+  const track: DailyTrack | null = playable
+    ? {
+        ...playable,
+        explicit: false,
+        addedAt: snap.track?.addedAt ?? null,
+        index: 0,
+        total: 0,
+        artist: trackArtist,
+      }
+    : snap.track
+      ? { ...fallbackTrack(snap.track), artist: trackArtist }
+      : null;
+
+  const albumId = rawAlbum?.id || snap.album?.id || "";
+  const album: DailyAlbum | null = rawAlbum?.name
+    ? {
+        id: albumId,
+        uri: uriFor("album", albumId),
+        name: rawAlbum.name,
+        artists: albumArtists,
+        image: cover(rawAlbum.images) ?? snap.album?.image ?? null,
+        releaseDate: rawAlbum.release_date || snap.album?.releaseDate || null,
+        albumType: rawAlbum.album_type ?? null,
+        copyright: rawAlbum.copyrights?.find((item) => item.text)?.text ?? null,
+        totalTracks: rawAlbum.total_tracks ?? null,
+        tracks: albumTracks(rawAlbum),
+        addedAt: snap.album?.addedAt ?? null,
+        spotifyUrl: rawAlbum.external_urls?.spotify || snap.album?.spotifyUrl || "",
+        index: 0,
+        total: 0,
+        artist: albumArtist,
+      }
+    : snap.album
+      ? { ...fallbackAlbum(snap.album), artist: albumArtist }
+      : null;
+
+  return { track, album };
+}
+
+async function pickFromLibrary(
+  token: string,
+  date: string,
+): Promise<{ track: DailyTrack | null; album: DailyAlbum | null }> {
   const tracksHead = await spotifyGet<Paging<SavedTrack>>("/me/tracks?limit=1", token);
   const albumsHead = await spotifyGet<Paging<SavedAlbum>>("/me/albums?limit=1", token);
 
@@ -340,12 +620,9 @@ export async function getDailyLibrary() {
   const trackArtists = (rawTrack?.artists ?? []).map(namedLink).filter((item): item is NamedLink => Boolean(item));
   const albumArtists = (rawAlbum?.artists ?? []).map(namedLink).filter((item): item is NamedLink => Boolean(item));
 
-  const [profileRaw, albumRaw, listening] = await Promise.all([
-    spotifyGet<Me>("/me", token).catch(() => null),
-    rawAlbum?.id
-      ? spotifyGet<AlbumFull>(`/albums/${rawAlbum.id}`, token).catch(() => null)
-      : Promise.resolve(null),
-    fetchListening(token),
+  const [albumRaw, artists] = await Promise.all([
+    rawAlbum?.id ? spotifyGet<AlbumFull>(`/albums/${rawAlbum.id}`, token).catch(() => null) : Promise.resolve(null),
+    fetchArtistPair(token, trackArtists, albumArtists),
   ]);
 
   const track: DailyTrack | null = rawTrack
@@ -368,6 +645,7 @@ export async function getDailyLibrary() {
         spotifyUrl: rawTrack.external_urls.spotify,
         index: trackIndex + 1,
         total: tracksHead.total,
+        artist: artists.trackArtist,
       }
     : null;
 
@@ -382,12 +660,41 @@ export async function getDailyLibrary() {
         albumType: albumRaw?.album_type ?? rawAlbum.album_type ?? null,
         copyright: albumRaw?.copyrights?.find((item) => item.text)?.text ?? null,
         totalTracks: rawAlbum.total_tracks ?? albumRaw?.total_tracks ?? null,
+        tracks: albumTracks(albumRaw),
         addedAt: savedAlbum?.added_at ?? null,
         spotifyUrl: rawAlbum.external_urls.spotify,
         index: albumIndex + 1,
         total: albumsHead.total,
+        artist: artists.albumArtist,
       }
     : null;
+
+  return { track, album };
+}
+
+export async function getDailyLibrary(requested?: string | null) {
+  const today = todayKey();
+  const date = resolveDate(requested, today);
+  const token = await getAccessToken();
+  const archive = await readArchive();
+  const saved = archive.days[date] ?? null;
+
+  const [picked, profileRaw, listening] = await Promise.all([
+    saved
+      ? hydrateDay(token, saved)
+      : date === today
+        ? pickFromLibrary(token, date)
+        : Promise.resolve({ track: null as DailyTrack | null, album: null as DailyAlbum | null }),
+    spotifyGet<Me>("/me", token).catch(() => null),
+    fetchListening(token),
+  ]);
+
+  let { track, album } = picked;
+  if (!saved && date === today && (track || album)) {
+    const snap = toDaySnap(date, track, album);
+    await saveDay(snap);
+    archive.days[date] = snap;
+  }
 
   const profile: SpotifyProfile | null = profileRaw?.id
     ? {
@@ -398,5 +705,14 @@ export async function getDailyLibrary() {
       }
     : null;
 
-  return { date, track, album, profile, ...listening };
+  return {
+    date,
+    today,
+    isToday: date === today,
+    archive: recentDays(archive, today),
+    track,
+    album,
+    profile,
+    ...listening,
+  };
 }

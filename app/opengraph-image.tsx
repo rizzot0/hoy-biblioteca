@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { formatDateEs } from "@/lib/daily";
 
-export const alt = "Hoy — biblioteca de rizzoto";
+export const alt = "rizzoto daily";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 86400;
@@ -72,7 +72,7 @@ export default async function OpenGraphImage() {
               width: 920,
             }}
           >
-            Cada día, una canción y un álbum de la biblioteca. Visitantes sin login.
+            Recomienda una canción y un álbum de mi biblioteca al día.
           </div>
           <div
             style={{
@@ -85,7 +85,7 @@ export default async function OpenGraphImage() {
               fontFamily: "sans-serif",
             }}
           >
-            Walkman · Side A / Side B
+            rizzoto daily
           </div>
         </div>
       </div>
